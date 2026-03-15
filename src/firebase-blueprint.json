@@ -1,0 +1,22 @@
+{
+  "entities": {
+    "UsageLog": {
+      "title": "Usage Log",
+      "description": "Tracks daily message parsing usage for users.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID if logged in" },
+        "anonId": { "type": "string", "description": "Anonymous ID from cookie" },
+        "date": { "type": "string", "description": "YYYY-MM-DD format" },
+        "count": { "type": "integer", "description": "Number of parses today" }
+      },
+      "required": ["date", "count"]
+    }
+  },
+  "firestore": {
+    "/usage_logs/{logId}": {
+      "schema": "UsageLog",
+      "description": "Collection of usage logs indexed by date and user/anon ID."
+    }
+  }
+}

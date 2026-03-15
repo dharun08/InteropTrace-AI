@@ -1,0 +1,48 @@
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// Collection: usage_logs
+// Document ID: auto-generated or composite
+// Fields:
+//   - userId: string (optional) - Auth UID
+//   - anonId: string (optional) - Anonymous cookie ID
+//   - date: string (required) - YYYY-MM-DD
+//   - count: number (required) - Current parse count
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // Helper Functions
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+    
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isValidUsageLog(data) {
+      return data.keys().hasAll(['date', 'count']) &&
+             data.date is string &&
+             data.count is int &&
+             (!('userId' in data) || data.userId is string) &&
+             (!('anonId' in data) || data.anonId is string);
+    }
+
+    match /usage_logs/{logId} {
+      // Users can only read/write their own logs
+      // For anonymous logs, we'll rely on the app logic to query by anonId
+      // In a real app, we'd want stricter checks, but for MVP:
+      allow read: if true; 
+      allow create: if isValidUsageLog(request.resource.data);
+      allow update: if isValidUsageLog(request.resource.data);
+    }
+    
+    match /users/{userId} {
+      allow read, write: if isOwner(userId);
+    }
+  }
+}

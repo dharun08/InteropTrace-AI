@@ -1,0 +1,5 @@
+{
+  "name": "InteropTrace AI",
+  "description": "Trace, debug, and understand healthcare interoperability messages.\nHL7 • FHIR • CDA",
+  "requestFramePermissions": []
+}
