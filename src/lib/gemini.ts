@@ -1,62 +1,101 @@
-import { GoogleGenAI } from "@google/genai";
+import Groq from "groq-sdk";
 import { ValidationError } from "../types";
 
-const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY || "" });
+const groq = new Groq({
+  apiKey: import.meta.env.VITE_GROQ_API_KEY,
+  dangerouslyAllowBrowser: true
+});
 
-export async function explainErrors(errors: ValidationError[], rawMessage: string): Promise<ValidationError[]> {
+export async function explainErrors(
+  errors: ValidationError[],
+  rawMessage: string
+): Promise<ValidationError[]> {
+
   if (errors.length === 0) return [];
 
   const prompt = `
-    You are an HL7 and FHIR expert. Explain the following validation errors found in a healthcare message.
-    Message:
-    ${rawMessage}
+You are an HL7 and FHIR expert. Explain the following validation errors found in a healthcare message.
 
-    Errors:
-    ${errors.map(e => `- ${e.location}: ${e.message}`).join('\n')}
+Message:
+${rawMessage}
 
-    For each error, provide a concise explanation of why it is an error and how to fix it.
-    Return the explanations as a JSON array of strings, in the same order as the errors provided.
-  `;
+Errors:
+${errors.map(e => `- ${e.location}: ${e.message}`).join('\n')}
+
+For each error:
+1. Explain why the error occurs
+2. Explain how to fix it
+
+Return ONLY a JSON array of explanations in the same order.
+`;
 
   try {
-    const response = await ai.models.generateContent({
-      model: "gemini-3-flash-preview",
-      contents: prompt,
-      config: { responseMimeType: "application/json" }
+
+    const completion = await groq.chat.completions.create({
+      model: "llama3-70b-8192",
+      messages: [
+        {
+          role: "user",
+          content: prompt
+        }
+      ]
     });
 
-    const explanations = JSON.parse(response.text || "[]");
+    const text = completion.choices[0]?.message?.content || "[]";
+
+    let explanations: string[] = [];
+
+    try {
+      explanations = JSON.parse(text);
+    } catch {
+      explanations = errors.map(() => "Explanation could not be generated.");
+    }
+
     return errors.map((e, i) => ({
       ...e,
       explanation: explanations[i] || "No explanation available."
     }));
+
   } catch (error) {
-    console.error("Gemini Error explaining errors:", error);
+    console.error("Groq Error explaining errors:", error);
     return errors;
   }
 }
 
 export async function generateClinicalStory(parsedData: any): Promise<string> {
+
   const prompt = `
-    You are a clinical analyst. Convert the following structured healthcare message data into a human-readable "Clinical Story".
-    The story should summarize who the patient is, what happened (orders, encounters), and what the results are (if any).
-    Keep it professional but easy to read.
+You are a clinical analyst.
 
-    Data:
-    ${JSON.stringify(parsedData, null, 2)}
+Convert the following structured healthcare message data into a human-readable clinical summary.
 
-    Format the output as a clean clinical summary.
-  `;
+The story should explain:
+• Who the patient is
+• What encounter or order occurred
+• Any results or observations
+
+Data:
+${JSON.stringify(parsedData, null, 2)}
+
+Write a professional clinical summary.
+`;
 
   try {
-    const response = await ai.models.generateContent({
-      model: "gemini-3-flash-preview",
-      contents: prompt,
+
+    const completion = await groq.chat.completions.create({
+      model: "llama3-70b-8192",
+      messages: [
+        {
+          role: "user",
+          content: prompt
+        }
+      ]
     });
 
-    return response.text || "Could not generate clinical story.";
+    return completion.choices[0]?.message?.content || "Could not generate clinical story.";
+
   } catch (error) {
-    console.error("Gemini Error generating story:", error);
+    console.error("Groq Error generating story:", error);
     return "Error generating clinical story.";
   }
 }
